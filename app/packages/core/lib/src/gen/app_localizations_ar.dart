@@ -7823,6 +7823,51 @@ class TAr extends T {
   String get cCountryDocLocation => 'شروط خدمات الموقع';
 
   @override
+  String get err_site_in_preview =>
+      'هذا الموقع لا يقبل المدفوعات بعد. حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get err_country_locked => 'لا يمكن تغيير البلد بعد أول دفعة حقيقية.';
+
+  @override
+  String get err_unknown_country => 'هذا البلد غير متاح.';
+
+  @override
+  String get err_invalid_marketplace_model =>
+      'طريقة البيع هذه غير متاحة في بلدك.';
+
+  @override
+  String get err_invalid_locale => 'هذه اللغة غير متاحة.';
+
+  @override
+  String get cGoLiveTitle => 'موقعك في وضع المعاينة';
+
+  @override
+  String get cGoLiveBody =>
+      'المدفوعات التجريبية تعمل. تبدأ المدفوعات الحقيقية بعد إكمال ما يلي.';
+
+  @override
+  String get cGateCountry => 'تأكيد البلد';
+
+  @override
+  String get cGateDraft => 'الإقرار بإعدادات البلد غير المراجعة';
+
+  @override
+  String get cGateBusiness => 'إدخال بيانات النشاط التجاري';
+
+  @override
+  String get cGateModel => 'اختيار طريقة البيع';
+
+  @override
+  String get cGateKeys => 'التحويل إلى مفاتيح الدفع الحقيقية';
+
+  @override
+  String get cGateLegal => 'نشر المستندات القانونية';
+
+  @override
+  String get cGatePortoneTest => 'قنوات PortOne لدي قنوات تجريبية';
+
+  @override
   String get sgConsentHint =>
       'Agree to the required items to get a verification code.';
 

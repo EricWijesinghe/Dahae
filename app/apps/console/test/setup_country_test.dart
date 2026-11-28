@@ -155,6 +155,31 @@ void main() {
     expect(find.byType(ErrorRetry), findsNothing);
   });
 
+  testWidgets('a passing server error on a set install shows nothing', (
+    tester,
+  ) async {
+    for (final status in [500, 502, 503, 429]) {
+      await _open(
+        tester,
+        packs: {
+          'error': {'code': 'internal'},
+        },
+        status: status,
+        locale: 'ko',
+      );
+      expect(find.byType(ErrorRetry), findsNothing, reason: '$status');
+      expect(find.byType(AppCard), findsNothing, reason: '$status');
+    }
+  });
+
+  testWidgets('an admin who is not the owner never sees the steps', (
+    tester,
+  ) async {
+    await _open(tester, packs: {..._fresh(), 'can_change': false});
+    expect(find.text(enT.cCountryStepTitle), findsNothing);
+    expect(find.byType(AppCard), findsNothing);
+  });
+
   testWidgets('Arabic lays the steps out right to left', (tester) async {
     await _open(tester, locale: 'ar');
     final title = find.text(arT.cCountryStepTitle);

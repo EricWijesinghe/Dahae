@@ -7579,6 +7579,48 @@ class TKo extends T {
   String get cCountryDocLocation => '위치기반서비스 이용약관';
 
   @override
+  String get err_site_in_preview => '아직 결제를 받을 준비 중이에요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get err_country_locked => '첫 실제 결제 이후에는 나라를 바꿀 수 없어요.';
+
+  @override
+  String get err_unknown_country => '선택할 수 없는 나라예요.';
+
+  @override
+  String get err_invalid_marketplace_model => '이 나라에서는 쓸 수 없는 판매 방식이에요.';
+
+  @override
+  String get err_invalid_locale => '쓸 수 없는 언어예요.';
+
+  @override
+  String get cGoLiveTitle => '사이트가 미리보기 상태예요';
+
+  @override
+  String get cGoLiveBody => '테스트 결제는 돼요. 아래를 마치면 실제 결제가 시작돼요.';
+
+  @override
+  String get cGateCountry => '나라 정하기';
+
+  @override
+  String get cGateDraft => '검토 전 나라 설정 확인하기';
+
+  @override
+  String get cGateBusiness => '사업자 정보 입력하기';
+
+  @override
+  String get cGateModel => '판매 방식 정하기';
+
+  @override
+  String get cGateKeys => '결제를 실제 결제 키로 바꾸기';
+
+  @override
+  String get cGateLegal => '약관·방침 게시하기';
+
+  @override
+  String get cGatePortoneTest => '포트원 채널이 테스트 채널이에요';
+
+  @override
   String get sgConsentHint => '필수 항목에 동의해야 인증번호를 받을 수 있어요.';
 
   @override

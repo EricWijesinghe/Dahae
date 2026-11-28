@@ -13,8 +13,10 @@ import 'setup_language.dart';
 
 /// Setup steps 0 and 1 on a fresh install: the console language, then the country, with a preview of what its pack
 /// sets up. `GET /admin/setup/packs` lists the packs (`{current: {country, ...}, default, packs: [card]}`); the choice goes to
-/// `PUT /admin/setup/country`. A server without the list (404) or an install whose country is set (every existing
-/// Korean install) shows nothing, so the steps never reach an install that already runs.
+/// `PUT /admin/setup/country`. A server without the list (404), an install whose country is set (every existing
+/// Korean install), a caller who may not change it (`can_change` false: not the owner) or a failed first load shows
+/// nothing, so the steps never reach an install that already runs. An error is shown only once a load has said the
+/// country is unset.
 class SetupCountryCard extends StatefulWidget {
   const SetupCountryCard({super.key, required this.onSaved});
   final VoidCallback onSaved;
@@ -30,6 +32,9 @@ class _SetupCountryCardState extends State<SetupCountryCard> {
   String _query = '';
   bool _ack = false;
   bool _busy = false;
+
+  /// A load has shown the country unset, so a later error belongs to steps the owner is looking at.
+  bool _unset = false;
 
   @override
   void initState() {
@@ -49,6 +54,7 @@ class _SetupCountryCardState extends State<SetupCountryCard> {
       final listed = _packsOf(data).map((p) => p['id']).toSet();
       setState(() {
         _data = data;
+        _unset = _current(data)['country'] == null;
         // The detected region is only a default: nothing is saved until the owner confirms.
         _picked ??= listed.contains(data['default'])
             ? data['default'] as String
@@ -56,7 +62,7 @@ class _SetupCountryCardState extends State<SetupCountryCard> {
       });
     } on ApiException catch (e) {
       // 404: a server without the list; 403: a staff role the server keeps the country from.
-      if (mounted && e.status != 404 && e.status != 403) {
+      if (mounted && _unset && e.status != 404 && e.status != 403) {
         setState(() => _error = e);
       }
     }
@@ -106,7 +112,10 @@ class _SetupCountryCardState extends State<SetupCountryCard> {
       );
     }
     final data = _data;
-    if (data == null || _current(data)['country'] != null || _packs.isEmpty) {
+    if (data == null ||
+        _current(data)['country'] != null ||
+        data['can_change'] == false ||
+        _packs.isEmpty) {
       return const SizedBox.shrink();
     }
     final pack = _pack;

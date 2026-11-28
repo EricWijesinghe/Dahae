@@ -18,6 +18,7 @@ import 'setup_business.dart';
 import 'setup_country.dart';
 import 'setup_domain.dart';
 import 'setup_formats.dart';
+import 'setup_golive.dart';
 import 'setup_guides.dart';
 import 'setup_operator.dart';
 import 'setup_owner_code.dart';
@@ -71,6 +72,8 @@ class _SetupScreenState extends State<SetupScreen> {
                 const SizedBox(height: Space.lg),
                 // Fresh install only: console language and country (shows nothing once the country is set).
                 SetupCountryCard(onSaved: _reload),
+                // While the site is in preview: what keeps live payments off (new per reload of the screen).
+                GoLiveCard(key: ObjectKey(data)),
                 BusinessCard(initial: business, onSaved: _reload),
                 if (data['store_build'] case final Json build) ...[
                   const SizedBox(height: Space.md),

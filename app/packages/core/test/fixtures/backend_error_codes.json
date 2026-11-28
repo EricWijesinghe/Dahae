@@ -115,7 +115,12 @@
     "reassign_closed",
     "gateway_in_use",
     "gateway_has_refundable_payments",
-    "gateway_account_changed"
+    "gateway_account_changed",
+    "site_in_preview",
+    "country_locked",
+    "unknown_country",
+    "invalid_marketplace_model",
+    "invalid_locale"
   ],
   "fallback": [
     "already_confirmed",
@@ -144,7 +149,6 @@
     "invalid_input",
     "invalid_kind",
     "invalid_link",
-    "invalid_locale",
     "invalid_logo",
     "invalid_map",
     "invalid_message",

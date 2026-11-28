@@ -14324,6 +14324,90 @@ abstract class T {
   /// **'위치기반서비스 이용약관'**
   String get cCountryDocLocation;
 
+  /// No description provided for @err_site_in_preview.
+  ///
+  /// In ko, this message translates to:
+  /// **'아직 결제를 받을 준비 중이에요. 잠시 후 다시 시도해 주세요.'**
+  String get err_site_in_preview;
+
+  /// No description provided for @err_country_locked.
+  ///
+  /// In ko, this message translates to:
+  /// **'첫 실제 결제 이후에는 나라를 바꿀 수 없어요.'**
+  String get err_country_locked;
+
+  /// No description provided for @err_unknown_country.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택할 수 없는 나라예요.'**
+  String get err_unknown_country;
+
+  /// No description provided for @err_invalid_marketplace_model.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 나라에서는 쓸 수 없는 판매 방식이에요.'**
+  String get err_invalid_marketplace_model;
+
+  /// No description provided for @err_invalid_locale.
+  ///
+  /// In ko, this message translates to:
+  /// **'쓸 수 없는 언어예요.'**
+  String get err_invalid_locale;
+
+  /// No description provided for @cGoLiveTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'사이트가 미리보기 상태예요'**
+  String get cGoLiveTitle;
+
+  /// No description provided for @cGoLiveBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'테스트 결제는 돼요. 아래를 마치면 실제 결제가 시작돼요.'**
+  String get cGoLiveBody;
+
+  /// No description provided for @cGateCountry.
+  ///
+  /// In ko, this message translates to:
+  /// **'나라 정하기'**
+  String get cGateCountry;
+
+  /// No description provided for @cGateDraft.
+  ///
+  /// In ko, this message translates to:
+  /// **'검토 전 나라 설정 확인하기'**
+  String get cGateDraft;
+
+  /// No description provided for @cGateBusiness.
+  ///
+  /// In ko, this message translates to:
+  /// **'사업자 정보 입력하기'**
+  String get cGateBusiness;
+
+  /// No description provided for @cGateModel.
+  ///
+  /// In ko, this message translates to:
+  /// **'판매 방식 정하기'**
+  String get cGateModel;
+
+  /// No description provided for @cGateKeys.
+  ///
+  /// In ko, this message translates to:
+  /// **'결제를 실제 결제 키로 바꾸기'**
+  String get cGateKeys;
+
+  /// No description provided for @cGateLegal.
+  ///
+  /// In ko, this message translates to:
+  /// **'약관·방침 게시하기'**
+  String get cGateLegal;
+
+  /// No description provided for @cGatePortoneTest.
+  ///
+  /// In ko, this message translates to:
+  /// **'포트원 채널이 테스트 채널이에요'**
+  String get cGatePortoneTest;
+
   /// No description provided for @sgConsentHint.
   ///
   /// In ko, this message translates to:
