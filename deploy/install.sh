@@ -67,6 +67,8 @@ ui_lang() { # ui_lang env파일 -> ko|en : DAHAE_LANG/MALKKEUM_LANG, then INSTAL
   # English is the default for a new install.
   local v="${DAHAE_LANG:-${MALKKEUM_LANG:-}}"
   [ -n "$v" ] || v=$({ grep -E '^INSTALL_LANG=' "$1" 2>/dev/null || true; } | tail -n1 | cut -d= -f2-)
+  # .env is root's (600): someone else reads the copy the installer leaves readable, else Korean (an existing install)
+  if [ -z "$v" ] && [ -e "$1" ] && [ ! -r "$1" ]; then v=$(head -n1 "$(dirname "$1")/install-lang" 2>/dev/null || true); v=${v:-ko}; fi
   if [ -z "$v" ] && grep -Eq '^API_IMAGE=.' "$1" 2>/dev/null; then v=ko; fi
   [ -n "$v" ] || v=${LC_ALL:-${LANG:-}}
   case "$v" in ko*) printf ko ;; *) printf en ;; esac
@@ -582,6 +584,8 @@ dc() { # WAL 보관이 켜져 있으면 pgBackRest 이미지 설정(wal/)을 항
 ui_lang() { # ui_lang env파일 -> ko|en
   local v="${DAHAE_LANG:-${MALKKEUM_LANG:-}}"
   [ -n "$v" ] || v=$({ grep -E '^INSTALL_LANG=' "$1" 2>/dev/null || true; } | tail -n1 | cut -d= -f2-)
+  # .env is root's (600): someone else reads the copy the installer leaves readable, else Korean (an existing install)
+  if [ -z "$v" ] && [ -e "$1" ] && [ ! -r "$1" ]; then v=$(head -n1 "$(dirname "$1")/install-lang" 2>/dev/null || true); v=${v:-ko}; fi
   if [ -z "$v" ] && grep -Eq '^API_IMAGE=.' "$1" 2>/dev/null; then v=ko; fi
   [ -n "$v" ] || v=${LC_ALL:-${LANG:-}}
   case "$v" in ko*) printf ko ;; *) printf en ;; esac
@@ -2022,6 +2026,9 @@ main() {
   # dahae 명령과 작업 실행기도 이 언어로 말해요. 새 설치이거나 언어를 바꿀 때만 적어요: 그 밖의 .env 는 한 글자도 바뀌지 않아요
   # (the dahae command and job runner read it; written for a new install or a changed language only)
   if [ "$FRESH" = 1 ] || [ "$UI_LANG" != "$(DAHAE_LANG='' MALKKEUM_LANG='' ui_lang .env)" ]; then env_set INSTALL_LANG "$UI_LANG"; fi
+  # 누구나 읽는 사본: .env 는 root 만 읽어서 일반 계정의 dahae status 가 언어를 여기서 읽어요 (a readable copy for non-root users)
+  { printf '%s\n' "$UI_LANG" > install-lang.new && chmod 644 install-lang.new && mv -f install-lang.new install-lang; } \
+    || warn "언어 사본을 남기지 못했어요" "Could not save the readable language copy"
   if [ -n "${MALKKEUM_HEARTBEAT_URL:-}" ]; then env_set HEARTBEAT_URL "$MALKKEUM_HEARTBEAT_URL"; fi
   # 배포 저장소 주소(…/Dahae-install): dahae update 가 새 버전의 관리 도구를 여기서 받아요
   if [ -n "$EDITION_RAW" ]; then env_set DELIVERY_RAW "$EDITION_RAW"

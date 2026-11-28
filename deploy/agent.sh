@@ -61,6 +61,8 @@ LOG_MAX_LINES=2000
 ui_lang() { # ui_lang env파일 -> ko|en
   local v="${DAHAE_LANG:-${MALKKEUM_LANG:-}}"
   [ -n "$v" ] || v=$({ grep -E '^INSTALL_LANG=' "$1" 2>/dev/null || true; } | tail -n1 | cut -d= -f2-)
+  # .env is root's (600): someone else reads the copy the installer leaves readable, else Korean (an existing install)
+  if [ -z "$v" ] && [ -e "$1" ] && [ ! -r "$1" ]; then v=$(head -n1 "$(dirname "$1")/install-lang" 2>/dev/null || true); v=${v:-ko}; fi
   if [ -z "$v" ] && grep -Eq '^API_IMAGE=.' "$1" 2>/dev/null; then v=ko; fi
   [ -n "$v" ] || v=${LC_ALL:-${LANG:-}}
   case "$v" in ko*) printf ko ;; *) printf en ;; esac

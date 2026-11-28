@@ -1356,6 +1356,15 @@ t  "lang: an install from before keeps Korean"         eq "$(lang_of C.UTF-8 "$S
 t  "lang: the recorded language wins over the locale"  eq "$(lang_of ko_KR.UTF-8 "$SB/lang-en.env")" en
 t  "lang: DAHAE_LANG (the install page) wins"          eq "$( ( unset MALKKEUM_LANG; DAHAE_LANG=ko ui_lang "$SB/lang-en.env" ) )" ko
 t  "lang: MALKKEUM_LANG is the old name"               eq "$( ( unset DAHAE_LANG; MALKKEUM_LANG=ko-KR ui_lang "$SB/none.env" ) )" ko
+# .env is root's (600): a non-root `dahae status` cannot read it. Without the readable copy it is an existing install.
+mkdir -p "$SB/locked"; printf 'API_IMAGE=repo/api@sha256:aa\nINSTALL_LANG=en\n' > "$SB/locked/.env"; chmod 000 "$SB/locked/.env"
+if [ "$(id -u)" != 0 ]; then
+  t  "lang: a non-root user on an install from before keeps Korean" eq "$(lang_of C.UTF-8 "$SB/locked/.env")" ko
+  printf 'en\n' > "$SB/locked/install-lang"
+  t  "lang: ...and reads the copy the installer leaves readable"  eq "$(lang_of ko_KR.UTF-8 "$SB/locked/.env")" en
+fi
+chmod 600 "$SB/locked/.env"; rm -rf "$SB/locked"
+t  "the installer leaves a readable copy of the language" grep -qF 'install-lang.new && chmod 644 install-lang.new' "$ROOT/deploy/install.sh"
 t  "L: Korean column"                                  eq "$( UI_LANG=ko L 가 b )" 가
 t  "L: English column"                                 eq "$( UI_LANG=en L 가 b )" b
 t  "L: a one-column message prints that column"        eq "$( UI_LANG=en L 가 )" 가

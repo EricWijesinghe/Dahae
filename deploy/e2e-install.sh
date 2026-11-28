@@ -187,6 +187,13 @@ cli_speaks_without_korean() { # DAHAE_LANG=en|ar: the dahae command's usage text
   $SUDO env DAHAE_LANG="$1" /usr/local/bin/dahae help | python3 -I -c 'import re, sys
 t = sys.stdin.read(); sys.exit(0 if "dahae" in t and not re.search("[가-힣]", t) else 1)'
 }
+# An install from before INSTALL_LANG (and its readable copy): the dahae command keeps Korean, for root and for others.
+pre_lang_install() { $SUDO sed -i '/^INSTALL_LANG=/d' /opt/malkkeum/.env && $SUDO rm -f /opt/malkkeum/install-lang; }
+cli_speaks_korean() { # cli_speaks_korean [sudo]: usage text under an English locale still has Korean
+  $1 env -u DAHAE_LANG -u MALKKEUM_LANG LC_ALL=C.UTF-8 LANG=C.UTF-8 /usr/local/bin/dahae help | python3 -I -c 'import re, sys
+sys.exit(0 if re.search("[가-힣]", sys.stdin.read()) else 1)'
+}
+lang_recorded_again() { printf 'INSTALL_LANG=ko\n' | $SUDO tee -a /opt/malkkeum/.env >/dev/null; }
 no_dev_code() { ! post /v1/auth/otp '{"phone":"01012345678"}' | grep -q dev_code; }
 dev_api_up() { curl -fs --max-time 5 http://127.0.0.1:18080/health; }
 nothing_left() {
@@ -442,6 +449,10 @@ for l in en ar; do
   expect "dahae speaks $l without Korean" cli_speaks_without_korean "$l"
 done
 expect "languages back to the KR pack's" languages_restored
+expect "an install from before the recorded language" pre_lang_install
+expect "root: dahae keeps Korean there" cli_speaks_korean "$SUDO"
+if [ -n "$SUDO" ]; then expect "non-root: dahae keeps Korean there (.env is root's)" cli_speaks_korean ""; fi
+expect "the language recorded again" lang_recorded_again
 
 step "9. scripts/smoke.py against the installed stack (temporary dev override)"
 $SUDO cp scripts/e2e/override.dev.yml /opt/malkkeum/docker-compose.override.yml
