@@ -3928,6 +3928,52 @@ class TEn extends T {
   String get pMonthly => 'Monthly';
 
   @override
+  String get err_site_in_preview =>
+      'This site is not taking payments yet. Please try again later.';
+
+  @override
+  String get err_country_locked =>
+      'The country can\'t change after the first live payment.';
+
+  @override
+  String get err_unknown_country => 'This country isn\'t available.';
+
+  @override
+  String get err_invalid_marketplace_model =>
+      'This way of selling isn\'t available in your country.';
+
+  @override
+  String get err_invalid_locale => 'This language isn\'t available.';
+
+  @override
+  String get cGoLiveTitle => 'Your site is in preview';
+
+  @override
+  String get cGoLiveBody =>
+      'Test payments work. Live payments start once these are done.';
+
+  @override
+  String get cGateCountry => 'Confirm the country';
+
+  @override
+  String get cGateDraft => 'Acknowledge the unreviewed country setup';
+
+  @override
+  String get cGateBusiness => 'Fill in the business details';
+
+  @override
+  String get cGateModel => 'Choose how you sell';
+
+  @override
+  String get cGateKeys => 'Switch payments to live keys';
+
+  @override
+  String get cGateLegal => 'Publish the legal documents';
+
+  @override
+  String get cGatePortoneTest => 'My PortOne channels are test channels';
+
+  @override
   String proofHomes(String count) {
     return '$count homes cleaned this month';
   }
@@ -7823,52 +7869,6 @@ class TEn extends T {
 
   @override
   String get cCountryDocLocation => 'Location services terms';
-
-  @override
-  String get err_site_in_preview =>
-      'This site is not taking payments yet. Please try again later.';
-
-  @override
-  String get err_country_locked =>
-      'The country can\'t change after the first live payment.';
-
-  @override
-  String get err_unknown_country => 'This country isn\'t available.';
-
-  @override
-  String get err_invalid_marketplace_model =>
-      'This way of selling isn\'t available in your country.';
-
-  @override
-  String get err_invalid_locale => 'This language isn\'t available.';
-
-  @override
-  String get cGoLiveTitle => 'Your site is in preview';
-
-  @override
-  String get cGoLiveBody =>
-      'Test payments work. Live payments start once these are done.';
-
-  @override
-  String get cGateCountry => 'Confirm the country';
-
-  @override
-  String get cGateDraft => 'Acknowledge the unreviewed country setup';
-
-  @override
-  String get cGateBusiness => 'Fill in the business details';
-
-  @override
-  String get cGateModel => 'Choose how you sell';
-
-  @override
-  String get cGateKeys => 'Switch payments to live keys';
-
-  @override
-  String get cGateLegal => 'Publish the legal documents';
-
-  @override
-  String get cGatePortoneTest => 'My PortOne channels are test channels';
 
   @override
   String get sgConsentHint =>
