@@ -4,7 +4,9 @@
 """No left/right-only layout in app code, so Arabic and Hebrew mirror correctly.
 
 Flags `EdgeInsets.only(left:/right:)`, `EdgeInsets.fromLTRB`, `Positioned(left:/right:)`,
-`BorderRadius.only(topLeft: ...)`, `Alignment.centerLeft` and the other side alignments, and `TextAlign.left/right`
+`Positioned.fill(left:/right:)`, `BorderRadius.only(topLeft: ...)`, `BorderRadius.horizontal(left:/right:)`,
+`Border(left:/right:)`, `Alignment.centerLeft`, `FractionalOffset.centerLeft` and the other side alignments, and
+`TextAlign.left/right`
 in app/**/lib. Use the Directional variants (`EdgeInsetsDirectional`, `PositionedDirectional`, `AlignmentDirectional`,
 `TextAlign.start/end`). A gradient's `begin:`/`end:` is decorative and stays physical. A site that must stay physical
 (picture coordinates, canvas drawing) carries an `rtl-ok` comment on its line or the line above.
@@ -16,13 +18,16 @@ import pathlib
 import re
 import sys
 
-ALIGN = re.compile(r"\bAlignment\.(?:center|top|bottom)(?:Left|Right)\b")
+ALIGN = re.compile(r"\b(?:Alignment|FractionalOffset)\.(?:center|top|bottom)(?:Left|Right)\b")
 GRADIENT_SIDE = re.compile(r"^\s*(?:begin|end):")
 PLAIN = re.compile(r"\bEdgeInsets\.fromLTRB\(|\bTextAlign\.(?:left|right)\b")
 CALLS = {
     "EdgeInsets.only(": {"left", "right"},
     "Positioned(": {"left", "right"},
+    "Positioned.fill(": {"left", "right"},
     "BorderRadius.only(": {"topLeft", "topRight", "bottomLeft", "bottomRight"},
+    "BorderRadius.horizontal(": {"left", "right"},
+    "Border(": {"left", "right"},
 }
 NAMED_ARG = re.compile(r"(\w+)\s*:")
 

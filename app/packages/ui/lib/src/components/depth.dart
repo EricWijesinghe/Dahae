@@ -71,7 +71,7 @@ class GlassBar extends StatelessWidget {
   final Widget child;
   final double blur;
 
-  /// False for side rails: the hairline goes on the right edge instead of the top.
+  /// False for side rails: the hairline goes on the end edge (right in Korean and English) instead of the top.
   final bool horizontal;
 
   @override
@@ -91,8 +91,8 @@ class GlassBar extends StatelessWidget {
                           : c.line,
                     ),
                   )
-                : Border(
-                    right: BorderSide(
+                : BorderDirectional(
+                    end: BorderSide(
                       color: c.isDark
                           ? Colors.white.withValues(alpha: 0.07)
                           : c.line,

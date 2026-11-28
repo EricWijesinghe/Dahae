@@ -21,9 +21,13 @@ class Hits(unittest.TestCase):
             "c(alignment: Alignment.centerLeft);",
             "d(textAlign: TextAlign.right);",
             "BorderRadius.only(topLeft: r)",
+            "Border(left: side)",
+            "BorderRadius.horizontal(right: r)",
+            "e(alignment: FractionalOffset.topRight);",
+            "Positioned.fill(left: 8, child: x)",
         ])
         self.assertEqual(
-            [line for line, _ in cr.hits(src)], [1, 2, 6, 7, 8, 9],
+            [line for line, _ in cr.hits(src)], [1, 2, 6, 7, 8, 9, 10, 11, 12, 13],
         )
 
     def test_directional_and_vertical_uses_pass(self):
@@ -36,6 +40,12 @@ class Hits(unittest.TestCase):
             "Alignment.topCenter",
             "TextAlign.start",
             "BorderRadius.only(bottom: r)",
+            "Border(top: side, bottom: side)",
+            "Border.all(color: c)",
+            "BoxBorder(left: side)",
+            "BorderRadius.vertical(top: r)",
+            "FractionalOffset.center",
+            "Positioned.fill(top: 4, child: x)",
         ])
         self.assertEqual(cr.hits(src), [])
 
