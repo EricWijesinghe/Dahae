@@ -115,6 +115,11 @@ pub fn app_with_channels(db: PgPool, channels: &[&str]) -> Router {
 /// The API router on the real PortOne gateway (DEV_MODE off, store and API secret set) with channel keys for
 /// `channels`. Payment methods are gated on their keys here; the dev fake offers every enabled method instead.
 pub fn app_real_gateway_with_channels(db: PgPool, channels: &[&str]) -> Router {
+    routes::router(real_gateway_state(db, channels))
+}
+
+/// The state behind [`app_real_gateway_with_channels`], for calls made below the router.
+pub fn real_gateway_state(db: PgPool, channels: &[&str]) -> api::state::AppState {
     let mut cfg = test_config();
     cfg.dev_mode = false;
     cfg.portone = PortOne {
@@ -123,7 +128,7 @@ pub fn app_real_gateway_with_channels(db: PgPool, channels: &[&str]) -> Router {
         channel_keys: channels.iter().map(|c| (c.to_string(), format!("ch-{c}"))).collect(),
         ..PortOne::default()
     };
-    routes::router(build_state(db, cfg).expect("http client"))
+    build_state(db, cfg).expect("http client")
 }
 
 /// The API router with staff second factors off, for tests about sessions, lockouts and resets rather than MFA

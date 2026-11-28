@@ -174,6 +174,9 @@ pub async fn charge(
     kind: &str,
 ) -> ApiResult<(&'static str, String)> {
     let card = saved_card(conn, user, method).await?.ok_or(ApiError::BadRequest("payment_method_required"))?;
+    // D10: a saved card on live keys pays nothing while a hard go-live gate is red.
+    crate::golive::require_live_ready(s, card.gateway).await?;
+    let live = crate::golive::is_live(s, card.gateway).await?;
     let provider = card.gateway.billing_provider();
     let idem = format!("{booking}:{kind}");
     // A fresh id per attempt, so a declined id is never sent again; `idem` keeps one payment per booking and kind.
@@ -186,7 +189,7 @@ pub async fn charge(
         Err(e @ ProviderError::Declined(_)) => return Err(ApiError::PaymentFailed(e.to_string())),
         Err(e) => return Err(e.into()),
     }
-    if let Err(e) = record_payment(conn, booking, amount.0, kind, provider, currency, &pid, &idem).await {
+    if let Err(e) = record_payment(conn, live, booking, amount.0, kind, provider, currency, &pid, &idem).await {
         refund_or_alert(s, provider, &pid, amount.0).await;
         return Err(e);
     }

@@ -10,6 +10,7 @@
 //! - `PUT /admin/setup/country`: the owner sets the country; refused after the first live payment.
 //! - `PUT /admin/setup/marketplace`: "How you sell" (step 4), checked against the pack.
 //! - `GET /admin/setup/gates`: the go-live gates and whether the site is in preview.
+//! - `PUT /admin/setup/payment-mode`: the owner states whether the PortOne channels are test or live.
 
 use super::catalog::recommended;
 use crate::{
@@ -83,10 +84,10 @@ pub(super) struct LanguagesPatch {
     my_locale: Option<String>,
 }
 
-/// Install-wide languages need a staff admin; anyone on staff may set their own.
+/// Install-wide languages are the owner's, like the country; anyone on staff may set their own.
 pub(super) async fn put_languages(State(s): State<AppState>, Staff(a): Staff, Json(p): Json<LanguagesPatch>) -> ApiResult<Json<Value>> {
-    if p.console_locale.is_some() || p.locales.is_some() {
-        settings_registry::ensure_can_write(&s.db, a.id).await?;
+    if (p.console_locale.is_some() || p.locales.is_some()) && !owner::is_owner(&s.db, a.id).await? {
+        return Err(ApiError::Forbidden);
     }
     let mine = match p.my_locale.as_deref() {
         None => None,
@@ -186,10 +187,14 @@ async fn current(s: &AppState) -> ApiResult<Value> {
     Ok(Value::Object(facts))
 }
 
-pub(super) async fn get_packs(State(s): State<AppState>, Admin(_): Admin) -> ApiResult<Json<Value>> {
+pub(super) async fn get_packs(State(s): State<AppState>, Admin(a): Admin) -> ApiResult<Json<Value>> {
     let packs = all_packs(&s.pack)?;
+    let current = current(&s).await?;
+    // What `put_country` would accept from this caller: the owner, while the country is open (or still unset).
+    let open = current["locked"] != true || !is_set(&current["country"]);
     Ok(Json(json!({
-        "current": current(&s).await?,
+        "can_change": open && owner::is_owner(&s.db, a.id).await?,
+        "current": current,
         // The pack this image runs; the owner still confirms it.
         "default": s.pack.id,
         "packs": packs.iter().map(pack_card).collect::<Vec<_>>(),
@@ -280,10 +285,11 @@ pub(super) async fn put_country(State(s): State<AppState>, Admin(a): Admin, Json
         .bind(storage_key("install.locked_at"))
         .fetch_optional(&mut *tx)
         .await?;
-    if locked.as_ref().is_some_and(is_set) {
+    let before = fact(&s, "install.country").await?;
+    // A lock with no country (a server that took money before the country step) lets the country be set once.
+    if locked.as_ref().is_some_and(is_set) && is_set(&before) {
         return Err(ApiError::Conflict("country_locked"));
     }
-    let before = fact(&s, "install.country").await?;
     let changed = before != json!(target.id);
     if changed {
         for (key, value) in target_facts(&target) {
@@ -327,23 +333,53 @@ pub(super) async fn put_marketplace(State(s): State<AppState>, Admin(a): Admin, 
     get_gates(State(s), Admin(a)).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PaymentModeReq {
+    portone: String,
+}
+
+/// The owner states the PortOne channels' mode (`test` or `live`): PortOne ids say neither, and a test channel's
+/// payments pass preview. The payment lookup still flags a test channel's payment on a live server.
+pub(super) async fn put_payment_mode(State(s): State<AppState>, Admin(a): Admin, Json(req): Json<PaymentModeReq>) -> ApiResult<Json<Value>> {
+    if !owner::is_owner(&s.db, a.id).await? {
+        return Err(ApiError::Forbidden);
+    }
+    if !matches!(req.portone.as_str(), "test" | "live") {
+        return Err(ApiError::BadRequest("invalid_mode"));
+    }
+    let mut tx = s.db.begin().await?;
+    put_fact(&mut tx, golive::PORTONE_MODE, &json!(req.portone)).await?;
+    audit(&mut tx, a.id, golive::PORTONE_MODE, json!({ "portone": req.portone })).await?;
+    tx.commit().await?;
+    get_gates(State(s), Admin(a)).await
+}
+
 pub(super) async fn get_gates(State(s): State<AppState>, Admin(_): Admin) -> ApiResult<Json<Value>> {
     let (gates, enforced) = golive::report(&s).await?;
     Ok(Json(json!({
         "preview": golive::preview(&gates),
         "enforced": enforced,
+        "portone_mode": fact(&s, golive::PORTONE_MODE).await?,
         "blocking": golive::blocking(&gates),
         "gates": gates,
     })))
 }
 
 /// The public preview flag: true while an enforced install has a red hard gate. False for installs from before
-/// the country flow, so their website never changes.
-pub async fn public_preview(s: &AppState) -> ApiResult<bool> {
-    if !golive::enforced(s).await? {
-        return Ok(false);
-    }
-    Ok(golive::preview(&golive::report(s).await?.0))
+/// the gates, so their website never changes. Best effort: the console's sign-in screen reads the same route, so a
+/// failing gate query is logged and reads as not in preview instead of failing the route.
+pub async fn public_preview(s: &AppState) -> bool {
+    let preview = async {
+        if !golive::enforced(s).await? {
+            return Ok(false);
+        }
+        Ok::<_, ApiError>(golive::preview(&golive::report(s).await?.0))
+    };
+    preview.await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "preview flag unavailable");
+        false
+    })
 }
 
 #[cfg(test)]

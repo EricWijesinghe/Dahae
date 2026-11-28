@@ -174,6 +174,8 @@ pub const SPECS: &[Spec] = &[
     choice("install.marketplace_model", crate::pack::KNOWN_MARKETPLACE_MODELS, false),
     // RFC 3339 time the owner acknowledged a draft pack ("check with a local lawyer"); the audit log names who.
     text("install.draft_ack", INSTALL_GROUP, 40, ""),
+    // The owner-stated mode of the PortOne channels (their ids carry none): test payments pass preview.
+    choice(crate::golive::PORTONE_MODE, &["test", "live"], false),
 ];
 
 /// Pairs whose order drives the alert levels: the first must stay below the second.

@@ -427,6 +427,10 @@ async fn charge_visit(s: &AppState, d: &Due) -> ApiResult<Attempt> {
     if sent {
         return reconcile(s, &c, &pid, &sent_to).await;
     }
+    // D10: no live renewal while a hard go-live gate is red; retried on the next pass.
+    if let Err(e) = crate::golive::require_live_ready(s, card.gateway).await {
+        return blocked(e);
+    }
     if !seat_free(s, d).await? {
         return Ok(Attempt::Failed(Failure::Full));
     }
@@ -571,7 +575,8 @@ async fn book_visit(s: &AppState, c: &Charge<'_>, provider: &str, paid: Option<(
     }
     let number = insert_paid(&mut tx, &s.config.data_key, id, c.d.user_id, c.prep, c.body, c.price).await?;
     if let Some((pid, tx_id)) = paid {
-        record_payment(&mut tx, id, c.price.total.0, "full", provider, &s.pack.currency.code, tx_id, pid).await?;
+        let live = crate::golive::is_live(s, c.card.gateway).await?;
+        record_payment(&mut tx, live, id, c.price.total.0, "full", provider, &s.pack.currency.code, tx_id, pid).await?;
     }
     commit_booking(tx, id, c.d, c.sub).await?;
     after_booking_created(s, id, &number).await;

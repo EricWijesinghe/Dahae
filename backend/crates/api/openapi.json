@@ -4311,7 +4311,7 @@
         "summary": "Country packs with preview cards (wizard step 1)",
         "responses": {
           "200": {
-            "description": "OK. {current: {country, currency, tz, locales, pack_version_applied, locked_at, marketplace_model, draft_ack, locked}, default (the pack this image runs; the owner still confirms it), packs: [{id, name, version, maturity, draft, currency, minor_units, zones, locales, legal, recommended: {capability: [adapter id]}, marketplace_models}]}. Only adapters offered to new setups are recommended"
+            "description": "OK. {can_change (the caller may confirm a country now: the owner, while it is not locked), current: {country, currency, tz, locales, pack_version_applied, locked_at, marketplace_model, draft_ack, locked}, default (the pack this image runs; the owner still confirms it), packs: [{id, name, version, maturity, draft, currency, minor_units, zones, locales, legal, recommended: {capability: [adapter id]}, marketplace_models}]}. Only adapters offered to new setups are recommended"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4331,7 +4331,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK, the same body as GET /v1/admin/setup/packs. Body: {country, draft_ack?}. A new country resets currency, time zone and customer languages to the pack's; draft_ack records the owner's acknowledgement of a draft pack. 400 unknown_country, 403 for anyone but the owner, 409 country_locked after the first live payment"
+            "description": "OK, the same body as GET /v1/admin/setup/packs. Body: {country, draft_ack?}. A new country resets currency, time zone and customer languages to the pack's; draft_ack records the owner's acknowledgement of a draft pack. 400 unknown_country, 403 for anyone but the owner, 409 country_locked after the first live payment (test-key and dev payments never lock; a lock with no country set lets the country be set once)"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4396,7 +4396,27 @@
         "summary": "Go-live gates (wizard review step)",
         "responses": {
           "200": {
-            "description": "OK. {preview (a hard gate is red), enforced (the install chose its country in the wizard; earlier installs are never put in preview), blocking (the red gates that refuse a checkout on live keys with 409 site_in_preview), gates: [{id (draft_pack_ack | business_fields | marketplace_model | payment_live_keys | legal_published | checklist), hard, ok, step (the wizard step that fixes it), missing (ids of what is missing)}]}. Checklist items only warn"
+            "description": "OK. {preview (a hard gate is red), enforced (the install's first boot ran on a release with the gates, country chosen or not; earlier installs are never put in preview), portone_mode (test | live | null, stated by the owner), blocking (the red gates that refuse a checkout on live keys with 409 site_in_preview), gates: [{id (country | draft_pack_ack | business_fields | marketplace_model | payment_live_keys | legal_published | checklist), hard, ok, step (the wizard step that fixes it), missing (ids of what is missing)}]}. Checklist items only warn"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/setup/payment-mode": {
+      "put": {
+        "operationId": "adminPutSetupPaymentMode",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Owner states the PortOne channels' mode",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Object"
+        },
+        "responses": {
+          "200": {
+            "description": "OK, the same body as GET /v1/admin/setup/gates. Body: {portone: test|live}. PortOne ids carry no mode; a test channel's payments pass preview. 400 invalid_mode, 403 for anyone but the owner"
           },
           "default": {
             "$ref": "#/components/responses/Error"

@@ -8,7 +8,11 @@
 
 mod common;
 
-use api::{auth::Role, pack, routes::setup::install::first_boot};
+use api::{
+    auth::Role,
+    pack,
+    routes::setup::install::{first_boot, upgrade_marker},
+};
 use axum::{Router, http::StatusCode};
 use common::{call, staff_token};
 use serde_json::{Value, json};
@@ -261,13 +265,29 @@ async fn preview_mode_refuses_live_checkouts_until_the_gates_are_green(pool: PgP
     let (st, b) = checkout(live.clone(), 5).await;
     assert_eq!(st, StatusCode::OK, "{b}");
 
-    // Chosen in the wizard (fresh marker, country set): live keys refused while legal texts are unpublished.
-    set(&pool, "install.first_boot", json!({ "auto_country": null })).await;
+    // Chosen in the wizard (gated marker, country set): live keys refused while legal texts are unpublished.
+    set(&pool, "install.first_boot", json!({ "auto_country": null, "gated": true })).await;
     set(&pool, "reg.install.country", json!("KR")).await;
     let (st, b) = checkout(live.clone(), 6).await;
     assert_eq!((st, b["error"]["code"].clone()), (StatusCode::CONFLICT, json!("site_in_preview")), "{b}");
     let (st, b) = checkout(dev.clone(), 7).await;
     assert_eq!(st, StatusCode::OK, "test payments still work in preview: {b}");
+    // A saved card on live keys is refused too (booking paid in full; deposits, balances and tips share the path).
+    let visit = api::util::local_today() + chrono::Duration::days(9);
+    let body = json!({ "service_code": "studio", "address_id": c.address, "visit_date": visit, "start_hour": 9,
+        "visit_notes": {}, "payment_method_id": c.card });
+    let (st, b) = call(&live, "POST", "/v1/bookings", Some(c.token.as_str()), Some(body)).await;
+    assert_eq!((st, b["error"]["code"].clone()), (StatusCode::CONFLICT, json!("site_in_preview")), "{b}");
+    // PortOne ids carry no mode: once the owner states the channels are test ones, their payments pass preview.
+    let token = owner(&pool).await;
+    let (st, b) = call(&live, "PUT", "/v1/admin/setup/payment-mode", Some(&token), Some(json!({ "portone": "test" }))).await;
+    assert_eq!((st, b["portone_mode"].clone()), (StatusCode::OK, json!("test")), "{b}");
+    let (st, b) = checkout(live.clone(), 10).await;
+    assert_eq!(st, StatusCode::OK, "a PortOne test channel takes test payments in preview: {b}");
+    let (st, _) = call(&live, "PUT", "/v1/admin/setup/payment-mode", Some(&token), Some(json!({ "portone": "x" }))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = call(&live, "PUT", "/v1/admin/setup/payment-mode", Some(&token), Some(json!({ "portone": "live" }))).await;
+    assert_eq!(st, StatusCode::OK);
 
     // Business details and the published texts turn the gates green: live checkout goes through.
     set(
@@ -288,6 +308,108 @@ async fn preview_mode_refuses_live_checkouts_until_the_gates_are_green(pool: PgP
     }
     let (st, b) = checkout(live, 8).await;
     assert_eq!(st, StatusCode::OK, "{b}");
+}
+
+/// A fresh install whose owner never confirms the country is still gated: the unconfirmed country is a hard gate.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unconfirmed_country_keeps_a_fresh_install_in_preview(pool: PgPool) {
+    common::seed_catalog(&pool).await;
+    assert!(!first_boot(&pool, &pack::load("KR").expect("KR")).await.expect("first boot"));
+    let dev = common::app(pool.clone());
+    let c = common::customer(&dev, &pool, "01070000883").await;
+    let token = owner(&pool).await;
+    let gates = get(&dev, "/v1/admin/setup/gates", &token).await;
+    assert_eq!(gates["enforced"], true, "{gates}");
+    assert_eq!(red(&gates)[0], "country", "{gates}");
+    let (_, public) = call(&dev, "GET", "/v1/setup", None, None).await;
+    assert_eq!(public["preview"], true, "{public}");
+    let live = common::app_real_gateway_with_channels(pool.clone(), &["card"]);
+    let visit = api::util::local_today() + chrono::Duration::days(5);
+    let body = json!({ "kind": "booking", "method": "card",
+        "booking": { "service_code": "studio", "address_id": c.address, "visit_date": visit, "start_hour": 9, "visit_notes": {} } });
+    let (st, b) = call(&live, "POST", "/v1/checkouts", Some(c.token.as_str()), Some(body)).await;
+    assert_eq!((st, b["error"]["code"].clone()), (StatusCode::CONFLICT, json!("site_in_preview")), "{b}");
+}
+
+/// Test payments never lock the country: preview exists for them. A lock with no country lets it be set once.
+#[sqlx::test(migrations = "../../migrations")]
+async fn test_payments_leave_the_country_open(pool: PgPool) {
+    common::seed_catalog(&pool).await;
+    assert!(!first_boot(&pool, &pack::load("KR").expect("KR")).await.expect("first boot"));
+    let app = common::app(pool.clone());
+    let c = common::customer(&app, &pool, "01070000884").await;
+    common::book(&app, &c, 3, None).await;
+    assert_eq!(stored(&pool, "install.locked_at").await, None, "a dev-mode payment does not lock");
+    let token = owner(&pool).await;
+    set(&pool, "reg.install.locked_at", json!("2026-11-28T00:00:00Z")).await;
+    let packs = get(&app, "/v1/admin/setup/packs", &token).await;
+    assert_eq!(
+        (packs["current"]["locked"].clone(), packs["can_change"].clone()),
+        (json!(true), json!(true)),
+        "{packs}"
+    );
+    let (st, b) = call(&app, "PUT", "/v1/admin/setup/country", Some(&token), Some(json!({ "country": "KR" }))).await;
+    assert_eq!(st, StatusCode::OK, "locked with no country: set once: {b}");
+    let (st, b) = call(&app, "PUT", "/v1/admin/setup/country", Some(&token), Some(json!({ "country": "KR" }))).await;
+    assert_eq!((st, b["error"]["code"].clone()), (StatusCode::CONFLICT, json!("country_locked")), "{b}");
+    assert_eq!(get(&app, "/v1/admin/setup/packs", &token).await["can_change"], false);
+}
+
+/// A server first booted on 1.6.6 with no staff then (marker without `gated`) that has since got staff and live
+/// keys was running the Korean product: the upgrade records it as existing, so confirming KR never blocks it.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_server_from_1_6_6_with_staff_and_live_keys_keeps_taking_live_payments(pool: PgPool) {
+    common::seed_catalog(&pool).await;
+    set(&pool, "install.first_boot", json!({ "auto_country": null })).await;
+    let dev = common::app(pool.clone());
+    let c = common::customer(&dev, &pool, "01070000885").await;
+    let token = owner(&pool).await;
+    let state = common::real_gateway_state(pool.clone(), &["card"]);
+    upgrade_marker(&state).await.expect("upgrade");
+    let marker: Value = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'install.first_boot'")
+        .fetch_one(&pool)
+        .await
+        .expect("marker");
+    assert_eq!(marker["auto_country"], "KR", "{marker}");
+    assert_eq!(stored(&pool, "install.country").await, Some(json!("KR")));
+    upgrade_marker(&state).await.expect("a settled marker is left alone");
+
+    let live = api::routes::router(state);
+    let (st, b) = call(&live, "PUT", "/v1/admin/setup/country", Some(&token), Some(json!({ "country": "KR" }))).await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(get(&live, "/v1/admin/setup/gates", &token).await["enforced"], false);
+    let visit = api::util::local_today() + chrono::Duration::days(5);
+    let body = json!({ "kind": "booking", "method": "card",
+        "booking": { "service_code": "studio", "address_id": c.address, "visit_date": visit, "start_hour": 9, "visit_notes": {} } });
+    let (st, b) = call(&live, "POST", "/v1/checkouts", Some(c.token.as_str()), Some(body)).await;
+    assert_eq!(st, StatusCode::OK, "live checkout still allowed: {b}");
+}
+
+/// A 1.6.6 marker on a server that is still empty becomes a gated fresh install.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_empty_server_from_1_6_6_becomes_gated(pool: PgPool) {
+    set(&pool, "install.first_boot", json!({ "auto_country": null })).await;
+    let state = api::build_state(pool.clone(), common::test_config()).expect("state");
+    upgrade_marker(&state).await.expect("upgrade");
+    let marker: Value = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'install.first_boot'")
+        .fetch_one(&pool)
+        .await
+        .expect("marker");
+    assert_eq!(marker, json!({ "auto_country": null, "gated": true }));
+    assert_eq!(stored(&pool, "install.country").await, None);
+}
+
+/// Install-wide languages and the country are the owner's: another staff admin sees the step but cannot save it.
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_the_owner_changes_install_languages_and_country(pool: PgPool) {
+    let app = common::app(pool.clone());
+    let _owner = owner(&pool).await;
+    let (admin, _) = staff_token(&pool, Role::StaffAdmin).await;
+    assert_eq!(get(&app, "/v1/admin/setup/packs", &admin).await["can_change"], false);
+    let (st, _) = call(&app, "PUT", "/v1/admin/setup/languages", Some(&admin), Some(json!({ "locales": ["ko"] }))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, b) = call(&app, "PUT", "/v1/admin/setup/languages", Some(&admin), Some(json!({ "my_locale": "en" }))).await;
+    assert_eq!((st, b["my_locale"].clone()), (StatusCode::OK, json!("en")), "{b}");
 }
 
 /// Languages (step 0): the install's console and customer languages, and a staff member's own.

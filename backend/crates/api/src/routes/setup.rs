@@ -81,6 +81,7 @@ pub fn admin_routes() -> Router<AppState> {
         .route("/setup/country/preview", get(country::get_preview))
         .route("/setup/marketplace", put(country::put_marketplace))
         .route("/setup/gates", get(country::get_gates))
+        .route("/setup/payment-mode", put(country::put_payment_mode))
         .route("/setup/{section}", put(put_section).delete(clear_section))
         .route("/setup/{section}/test", post(test_section))
         .route("/setup/{section}/unlock", post(unlock_section))
@@ -174,7 +175,7 @@ async fn state(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         "needs_admin": !has_staff(&s.db).await?,
         "dev_mode": s.config.dev_mode,
         // D10: the website shows a preview banner while a hard go-live gate is red.
-        "preview": country::public_preview(&s).await?,
+        "preview": country::public_preview(&s).await,
     })))
 }
 

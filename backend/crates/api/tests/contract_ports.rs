@@ -520,3 +520,27 @@ async fn each_port_accessor_refuses_codes_of_another_capability() {
     assert!(adapters::identity_verifier(&p, "toss").is_err());
     assert!(adapters::payment_gateway(&p, "portone_cash_receipt").is_err());
 }
+
+// ---- dark adapters ----
+
+/// The Dark global adapters build their fakes in dev mode only: outside it `adapter()` refuses every one of them,
+/// so a stored code can never reach a fake in production.
+#[tokio::test]
+async fn dark_adapters_run_on_fakes_in_dev_mode_only() {
+    let expected = [("stripe", "pay"), ("twilio", "msg"), ("google_places", "address"), ("oidc", "login")];
+    for (code, kind) in expected {
+        assert!(
+            matches!(adapters::adapter(&prod(), code), Err(ProviderError::NotConfigured(_))),
+            "{code} must be refused outside dev mode"
+        );
+        let built = match adapters::adapter(&dev(), code) {
+            Ok(adapters::AnyAdapter::Pay(_)) => "pay",
+            Ok(adapters::AnyAdapter::Msg(_)) => "msg",
+            Ok(adapters::AnyAdapter::Address(_)) => "address",
+            Ok(adapters::AnyAdapter::Login(_)) => "login",
+            Ok(_) => "other",
+            Err(e) => panic!("{code} in dev mode: {e}"),
+        };
+        assert_eq!(built, kind, "{code}");
+    }
+}

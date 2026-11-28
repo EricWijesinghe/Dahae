@@ -303,10 +303,12 @@ pub fn counts_from_row(stored: Option<Vec<i16>>) -> Vec<u8> {
     stored.unwrap_or_default().into_iter().map(|c| u8::try_from(c).unwrap_or(u8::MAX)).collect()
 }
 
-/// Records a successful charge or payment in `currency` (ISO 4217). `idem` must be unique per payment.
+/// Records a successful charge or payment in `currency` (ISO 4217). `idem` must be unique per payment. `live`: it
+/// moved real money (not test keys or dev mode), which locks the install's country.
 #[allow(clippy::too_many_arguments)]
 pub async fn record_payment(
     conn: &mut PgConnection,
+    live: bool,
     booking: Uuid,
     amount: i64,
     kind: &str,
@@ -327,7 +329,7 @@ pub async fn record_payment(
     .bind(currency)
     .execute(&mut *conn)
     .await?;
-    super::setup::install::lock_on_payment(conn).await
+    super::setup::install::lock_on_payment(conn, live).await
 }
 
 /// The quote card the customer tapped to pay its deposit: all three fields, or none (apps before v1.4).

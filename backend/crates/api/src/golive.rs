@@ -8,9 +8,10 @@
 //! keep taking test payments, and a checkout on live keys is refused with `site_in_preview`. Each red gate names
 //! the wizard step that fixes it, so the console shows the fix, never a server error.
 //!
-//! Enforced only for an install that chose its country in the wizard (`PUT /admin/setup/country`). An install
-//! that ran before the country flow (set to KR at first boot, or never asked) keeps working as it did; its gates
-//! are still reported.
+//! Enforced for every install whose first boot ran on a release with the gates (the marker's `gated`), whether or
+//! not the owner confirmed the country yet: an unconfirmed country is a hard gate of its own. An install that ran
+//! before the gates (set to KR at first boot, or upgraded from 1.6.6 with staff, payments or a payment gateway)
+//! keeps working as it did; its gates are still reported.
 
 use crate::{
     adapters::{self, Caps},
@@ -19,6 +20,7 @@ use crate::{
     pack::{MaturityLevel, Pack},
     privacy::LEGAL_LANG,
     providers::Gateway,
+    routes::setup::install::GATED,
     routes::setup::{BUSINESS_KEY, install::MARKER_KEY},
     settings_registry,
     state::AppState,
@@ -48,6 +50,8 @@ pub struct Gate {
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
     pub dev_mode: bool,
+    /// `install.country` is set (confirmed in the wizard, or recorded for an install from before the gates).
+    pub country_set: bool,
     /// Key mode per enabled payment gateway: `Some("test")`, `Some("live")`, or None when the keys carry no mode.
     pub gateways: Vec<(&'static str, Option<&'static str>)>,
     pub published_legal: Vec<String>,
@@ -72,6 +76,7 @@ pub fn gates(pack: &Pack, f: &Facts) -> Vec<Gate> {
     let live_keys = !f.dev_mode && !f.gateways.is_empty() && f.gateways.iter().all(|(_, mode)| *mode != Some("test"));
     let unpublished: Vec<String> = pack.legal.iter().filter(|d| !f.published_legal.contains(d)).cloned().collect();
     let mut out = vec![
+        gate("country", true, f.country_set, "country", Vec::new()),
         gate("draft_pack_ack", true, !draft || f.draft_ack, "country", Vec::new()),
         gate("business_fields", true, missing_fields.is_empty(), "business", missing_fields),
         gate(
@@ -101,12 +106,16 @@ pub fn preview(gates: &[Gate]) -> bool {
 
 async fn facts(s: &AppState) -> ApiResult<Facts> {
     let enabled = crate::routes::payments::enabled_codes(&s.db).await?;
-    let integ = s.providers.integ();
-    let gateways = integ.payment_gateways(&enabled).into_iter().map(|g| (g.code(), gateway_mode(s, g))).collect();
+    let mut gateways = Vec::new();
+    for g in s.providers.integ().payment_gateways(&enabled) {
+        gateways.push((g.code(), gateway_mode(s, g).await?));
+    }
+    // The legal texts customers read are in the pack's first language (KR: Korean).
+    let legal_lang = s.pack.locales.first().map_or(LEGAL_LANG, String::as_str);
     let published_legal: Vec<String> = sqlx::query_scalar(&format!(
         "SELECT DISTINCT doc FROM legal_documents WHERE lang = $1 AND effective_at <= {LOCAL_TODAY}"
     ))
-    .bind(LEGAL_LANG)
+    .bind(legal_lang)
     .fetch_all(&s.db)
     .await?;
     let business: Option<Value> = sqlx::query_scalar("SELECT value FROM settings WHERE key = $1")
@@ -116,6 +125,7 @@ async fn facts(s: &AppState) -> ApiResult<Facts> {
     let text = |v: Value| v.as_str().filter(|t| !t.is_empty()).map(str::to_string);
     Ok(Facts {
         dev_mode: s.config.dev_mode,
+        country_set: text(settings_registry::get_value(&s.db, &s.config, "install.country").await?).is_some(),
         gateways,
         published_legal,
         business: business.unwrap_or(Value::Null),
@@ -124,32 +134,43 @@ async fn facts(s: &AppState) -> ApiResult<Facts> {
     })
 }
 
-/// A gateway's key mode: Toss keys say test or live by prefix; PortOne ids carry none. Dev mode is always test.
-fn gateway_mode(s: &AppState, g: Gateway) -> Option<&'static str> {
+/// A gateway's key mode: Toss keys say test or live by prefix. PortOne ids carry none, so the owner states the
+/// channel's mode (`install.portone_mode`, set from the go-live review); unstated counts as live. Dev mode is test.
+pub async fn gateway_mode(s: &AppState, g: Gateway) -> ApiResult<Option<&'static str>> {
     if s.config.dev_mode {
-        return Some("test");
+        return Ok(Some("test"));
     }
-    match g {
-        Gateway::Portone => None,
+    Ok(match g {
+        Gateway::Portone => match settings_registry::get_value(&s.db, &s.config, PORTONE_MODE).await?.as_str() {
+            Some("test") => Some("test"),
+            Some("live") => Some("live"),
+            _ => None,
+        },
         Gateway::TossPayments => s
             .providers
             .integ()
             .toss_payments
             .as_ref()
             .and_then(|t| integrations::toss_key_mode(&t.secret_key)),
-    }
+    })
 }
 
-/// Whether the gates are enforced: the install chose its country in the wizard. One set to KR at first boot, or a
-/// fresh install from before the country flow that never picked one, keeps its old behaviour.
+/// The registry key of the owner-stated PortOne channel mode.
+pub const PORTONE_MODE: &str = "install.portone_mode";
+
+/// Whether a payment on `gw` moves real money (anything but test keys and dev mode).
+pub async fn is_live(s: &AppState, gw: Gateway) -> ApiResult<bool> {
+    Ok(gateway_mode(s, gw).await? != Some("test"))
+}
+
+/// Whether the gates are enforced: the install's first boot ran on a release with the gates (marker `gated`). An
+/// install set to KR at first boot, or one from 1.6.6 recorded as existing, keeps its old behaviour.
 pub async fn enforced(s: &AppState) -> ApiResult<bool> {
     let marker: Option<Value> = sqlx::query_scalar("SELECT value FROM settings WHERE key = $1")
         .bind(MARKER_KEY)
         .fetch_optional(&s.db)
         .await?;
-    let auto_country = marker.is_some_and(|m| m["auto_country"].is_string());
-    let country = settings_registry::get_value(&s.db, &s.config, "install.country").await?;
-    Ok(!auto_country && country.is_string())
+    Ok(marker.is_some_and(|m| m[GATED] == true && !m["auto_country"].is_string()))
 }
 
 /// The gate report the console's review screen and the public preview flag read.
@@ -157,10 +178,11 @@ pub async fn report(s: &AppState) -> ApiResult<(Vec<Gate>, bool)> {
     Ok((gates(&s.pack, &facts(s).await?), enforced(s).await?))
 }
 
-/// Refuses a checkout that would take live money while a hard gate is red (`site_in_preview`). Test keys and dev
-/// mode pass: their payments move no money, which is what preview is for.
+/// Refuses a payment that would take live money while a hard gate is red (`site_in_preview`): checkouts, saved-card
+/// charges (bookings, deposits, balances, tips, subscriptions) and saving a card. Test keys and dev mode pass: their
+/// payments move no money, which is what preview is for.
 pub async fn require_live_ready(s: &AppState, gw: Gateway) -> ApiResult<()> {
-    if gateway_mode(s, gw) == Some("test") || !enforced(s).await? {
+    if !is_live(s, gw).await? || !enforced(s).await? {
         return Ok(());
     }
     let gates = gates(&s.pack, &facts(s).await?);
@@ -184,6 +206,7 @@ mod tests {
     fn green() -> Facts {
         Facts {
             dev_mode: false,
+            country_set: true,
             gateways: vec![("portone", None)],
             published_legal: vec!["terms".into(), "privacy".into(), "location_terms".into()],
             business: json!({ "company": { "legal_name": "a", "ceo": "b", "registration_no": "c", "address": "d" } }),
@@ -227,6 +250,7 @@ mod tests {
                 "payments",
             ),
             (Facts { dev_mode: true, ..green() }, "payment_live_keys", "payments"),
+            (Facts { country_set: false, ..green() }, "country", "country"),
             (
                 Facts {
                     published_legal: vec!["terms".into()],

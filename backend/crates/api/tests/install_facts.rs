@@ -7,7 +7,12 @@
 
 mod common;
 
-use api::{auth::Role, pack, routes::setup::install::first_boot, settings_registry};
+use api::{
+    auth::Role,
+    pack,
+    routes::setup::install::{first_boot, lock_on_payment},
+    settings_registry,
+};
 use axum::http::StatusCode;
 use common::{call, staff_token, test_config};
 use serde_json::{Value, json};
@@ -158,9 +163,15 @@ async fn an_install_with_no_payment_at_first_boot_locks_at_its_first_payment(poo
     let app = common::app(pool.clone());
     let c = common::customer(&app, &pool, "010-7000-0099").await;
     common::book(&app, &c, 3, None).await;
-    let locked = stored(&pool, "install.locked_at").await.expect("locked at the first payment");
+    assert_eq!(stored(&pool, "install.locked_at").await, None, "a test (dev-mode) payment never locks");
+
+    // The first live payment locks (`record_payment` passes whether the gateway's keys are live).
+    let mut conn = pool.acquire().await.expect("conn");
+    lock_on_payment(&mut conn, true).await.expect("lock");
+    let locked = stored(&pool, "install.locked_at").await.expect("locked at the first live payment");
     assert!(locked.as_str().is_some_and(|at| at.ends_with('Z')), "{locked}");
 
+    lock_on_payment(&mut conn, true).await.expect("second live payment");
     common::book(&app, &c, 4, None).await;
     assert!(!first_boot(&pool, &kr).await.expect("reboot"));
     assert_eq!(

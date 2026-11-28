@@ -144,6 +144,8 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let state = build_state(db, config)?;
     spawn_phone_backfill(state.db.clone(), active_pack.id, state.phone_e164_reads.clone());
     routes::setup::reload(&state).await?;
+    // After the reload, so a live payment gateway saved in the console counts.
+    routes::setup::install::upgrade_marker(&state).await?;
     // After the reload, so the processor rows of the privacy text show the saved integrations.
     let imported = routes::legal::import_baseline(&state).await?;
     if imported > 0 {

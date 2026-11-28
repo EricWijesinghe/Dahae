@@ -234,8 +234,7 @@ async fn create(State(s): State<AppState>, Customer(a): Customer, Json(body): Js
     if matches!(req, CheckoutRequest::Booking { .. }) && super::config::maintenance_on(&s.db, &s.config).await? {
         return Err(ApiError::Unavailable("maintenance"));
     }
-    // D10: no live money while a hard go-live gate is red. shortcut: saved-card renewals are not gated, since they
-    // only follow a first checkout that passed; gate them too if an install can lose a gate after going live.
+    // D10: no live money while a hard go-live gate is red (saved-card charges check in `bookings::charge`).
     crate::golive::require_live_ready(&s, gw).await?;
     let intent = match &req {
         CheckoutRequest::Booking { booking, expected_total, .. } => booking_intent(&s, a.id, booking, *expected_total).await?,
@@ -764,8 +763,13 @@ async fn fulfil(s: &AppState, ck: &CheckoutRow, payment_id: &str) -> ApiResult<U
         // user lock, and a failure rolls everything back (the PG charge is then refunded by `apply`).
         crate::points::spend(&mut tx, ck.user_id, booking_id, Won(ck.amount), ck.points).await?;
     }
+    let live = match Gateway::parse(&ck.gateway) {
+        Some(g) => crate::golive::is_live(s, g).await?,
+        None => !s.config.dev_mode,
+    };
     record_payment(
         &mut tx,
+        live,
         booking_id,
         ck.charge(),
         db_kind,
