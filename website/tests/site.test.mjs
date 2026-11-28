@@ -46,7 +46,8 @@ function loadSite(lang, saved = null) {
     documentElement: { dataset: {}, lang: 'ko' },
     querySelector: () => null, querySelectorAll: () => [], addEventListener() {},
     getElementById: (id) => (id === 'services-grid' ? grid : null),
-    createElement: () => fakeElement(),
+    createElement: () => ({ ...fakeElement(), dataset: {}, setAttribute(k, v) { this[k] = v; } }),
+    body: { first: null, prepend(el) { this.first = el; } },
   };
   const ctx = vm.createContext({
     document, location: { hostname: 'shop.example' }, navigator: { language: lang },
@@ -106,6 +107,8 @@ test('the page language falls back to the install language, and dir follows the 
   const { run } = loadSite('fr');
   assert.equal(run("installLang(['en', 'ko'])"), 'en', 'no French copy: the install default');
   assert.equal(run("installLang(['ar', 'ko'])"), 'ko', 'only a language the site has copy for');
+  assert.equal(run("installLang(['ar'])"), 'en', 'an Arabic-only install reads in English, never Korean');
+  assert.equal(loadSite('ar').run("installLang(['ar'])"), 'en', 'an Arabic visitor of an Arabic install too');
   assert.equal(run('installLang(undefined)'), null, 'an older server sends none');
   assert.equal(loadSite('en').run("installLang(['ko'])"), null, 'the visitor language wins');
   assert.equal(loadSite('fr', 'ko').run("installLang(['en'])"), null, 'a saved choice wins');
@@ -114,4 +117,15 @@ test('the page language falls back to the install language, and dir follows the 
   assert.equal(run("dirFor('ko')"), 'ltr');
   run('applyCopy()');
   assert.equal(run('document.documentElement.dir'), 'ltr');
+});
+
+test('a site in preview tells visitors payments are test payments; any other site shows nothing', () => {
+  const { ctx, run } = loadSite('en');
+  run('previewBanner(false); previewBanner(undefined)');
+  assert.equal(ctx.document.body.first, null, 'live, or an older server');
+  run('previewBanner(true)');
+  const bar = ctx.document.body.first;
+  assert.equal(bar.textContent, 'This site is in preview. Payments are test payments only.');
+  assert.equal(bar.role, 'status');
+  assert.equal(loadSite('ko').run("text('preview_banner')"), '지금은 미리보기 중이에요. 결제는 테스트로만 처리돼요.');
 });

@@ -28,6 +28,7 @@ const COPY = {
     partner_title: '청소 전문가로 함께해요', partner_sub: '원하는 지역과 시간에 일하고, 매주 수요일 정산받으세요.', partner_cta: '파트너 앱 받기',
     f_privacy: '개인정보처리방침', f_terms: '이용약관', f_delete: '계정 삭제 안내', f_support: '고객센터', c_bizcheck: '사업자정보확인',
     store_soon: '곧 출시', svc_generic: '청소 서비스',
+    preview_banner: '지금은 미리보기 중이에요. 결제는 테스트로만 처리돼요.',
     nf_title: '페이지를 찾을 수 없어요', nf_body: '주소가 바뀌었거나 없어진 페이지예요. 홈에서 원하는 서비스를 찾아보세요.', nf_home: '홈으로 가기',
   },
   en: {
@@ -52,6 +53,7 @@ const COPY = {
     partner_title: 'Work with us as a cleaning pro', partner_sub: 'Choose your areas and hours; get paid every Wednesday.', partner_cta: 'Get the partner app',
     f_privacy: 'Privacy policy', f_terms: 'Terms of service', f_delete: 'Delete your account', f_support: 'Support', c_bizcheck: 'Verify business registration',
     store_soon: 'Coming soon', svc_generic: 'Cleaning service',
+    preview_banner: 'This site is in preview. Payments are test payments only.',
     nf_title: 'Page not found', nf_body: 'This page has moved or no longer exists. Find the service you need from the home page.', nf_home: 'Go to home',
   },
 };
@@ -73,10 +75,13 @@ function pickLang() {
   return LANGS[navLang()] ? navLang() : 'ko';
 }
 // No saved choice and no copy in the visitor's language: the install's first language that has copy
-// (/v1/brand `locales`, default first). A Korean install lists ko first, so it reads as before.
+// (/v1/brand `locales`, default first). A Korean install lists ko first, so it reads as before. An install whose
+// languages all lack copy (an Arabic-only install) reads in English, never Korean. shortcut: the site has no Arabic
+// copy, so such a page is English and left to right; add ar to LANGS and COPY when it ships.
 function installLang(locales) {
   if (store.get('site.lang') || LANGS[navLang()]) return null;
-  return (Array.isArray(locales) ? locales : []).find((c) => LANGS[c]) || null;
+  const own = Array.isArray(locales) ? locales : [];
+  return own.find((c) => LANGS[c]) || (own.length ? 'en' : null);
 }
 // Right-to-left scripts: the page's dir follows its language, and site.css mirrors through logical properties.
 const RTL = new Set(['ar', 'he', 'fa', 'ur']);
@@ -285,4 +290,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   applyCopy();
   try { proof = await getJson('/v1/public/proof'); renderProof(); } catch { /* optional section stays hidden */ }
+  try { previewBanner((await getJson('/v1/setup')).preview); } catch { /* no banner: an older server or a passing error */ }
 });
+
+// While a hard go-live gate is red (/v1/setup `preview`), visitors are told payments are test payments. An install
+// from before the gates always reports false, so its site never shows the banner.
+function previewBanner(preview) {
+  if (preview !== true || document.getElementById('preview-banner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'preview-banner';
+  bar.className = 'preview-banner';
+  bar.setAttribute('role', 'status');
+  bar.dataset.t = 'preview_banner';
+  bar.textContent = text('preview_banner');
+  document.body.prepend(bar);
+}
